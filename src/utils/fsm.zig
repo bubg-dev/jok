@@ -605,40 +605,32 @@ pub fn FsmFromText(comptime input: []const u8) type {
         }
         _ = fsm.do(.newline) catch unreachable;
 
-        const state_tag_type = std.math.IntFittingRange(0, state_enum_fields.len);
-        const state_values = init: {
-            var values: [state_enum_fields.len]state_tag_type = undefined;
-            for (values, 0..) |_, i| {
-                values[i] = i;
-            }
-            break :init values;
-        };
-
-        const StateEnum = @Enum(
-            state_tag_type,
-            .nonexhaustive,
-            state_enum_fields,
-            &state_values,
-        );
-
-        const event_tag_type = std.math.IntFittingRange(0, event_enum_fields.len);
-        const event_values = init: {
-            var values: [event_enum_fields.len]event_tag_type = undefined;
-            for (values, 0..) |_, i| {
-                values[i] = i;
-            }
-            break :init values;
-        };
-
-        const EventEnum = if (event_enum_fields.len > 0) @Enum(
-            event_tag_type,
-            .nonexhaustive,
-            event_enum_fields,
-            &event_values,
-        ) else null;
+        const StateEnum = fsmEnumFromFieldNames(state_enum_fields);
+        const EventEnum = if (event_enum_fields.len > 0) fsmEnumFromFieldNames(event_enum_fields) else null;
 
         return StateMachine(StateEnum, EventEnum, @as(StateEnum, @enumFromInt(start_state_index)));
     }
+}
+
+/// Helper that constructs an enum from a list of field names. It will select the smallest
+/// integer type that can fit the number of fields, and will number the fields as they
+/// appear in `field_names` starting at 0.
+fn fsmEnumFromFieldNames(field_names: []const []const u8) type {
+    const _TagType = std.math.IntFittingRange(0, field_names.len);
+    const values = init: {
+        var values: [field_names.len]_TagType = undefined;
+        for (values, 0..) |_, i| {
+            values[i] = i;
+        }
+        break :init values;
+    };
+
+    return @Enum(
+        _TagType,
+        .nonexhaustive,
+        field_names,
+        &values,
+    );
 }
 
 /// Helper that returns true if any of the slices are equal to the item
@@ -676,23 +668,14 @@ pub const Interface = struct {
 /// If `prefix` is an empty string, use @"0", @"1", etc to refer to the enum field.
 pub fn GenerateConsecutiveEnum(comptime prefix: []const u8, comptime element_count: usize) type {
     @setEvalBranchQuota(100_000);
-    const key_type = std.math.IntFittingRange(0, element_count);
     var field_names: [element_count][]const u8 = undefined;
-    var field_values: [element_count]key_type = undefined;
 
     for (0..element_count) |i| {
         var tmp_buf: [128]u8 = undefined;
-        const field_name = try std.fmt.bufPrint(&tmp_buf, "{s}{d}", .{ prefix, i });
-        field_names[i] = field_name;
-        field_values[i] = i;
+        field_names[i] = try std.fmt.bufPrint(&tmp_buf, "{s}{d}", .{ prefix, i });
     }
 
-    return @Enum(
-        key_type,
-        .nonexhaustive,
-        &field_names,
-        &field_values,
-    );
+    return fsmEnumFromFieldNames(field_names);
 }
 
 const expect = std.testing.expect;
