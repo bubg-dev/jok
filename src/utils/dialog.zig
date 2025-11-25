@@ -112,7 +112,7 @@ fn realCallback(_userdata: ?*anyopaque, filelist: [*c]const [*c]const u8, _: c_i
     defer real_userdata.allocator.free(files);
     path_ptr = filelist;
     for (0..files_num) |i| {
-        files[i] = std.mem.sliceTo(filelist.*, 0);
+        files[i] = std.mem.span(filelist.*);
         path_ptr += 1;
     }
 

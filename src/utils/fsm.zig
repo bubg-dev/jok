@@ -556,8 +556,8 @@ pub fn FsmFromText(comptime input: []const u8) type {
         // After an input event, we'll end up in one of these states:
         var fsm = ImportFSM.init();
 
-        var state_enum_fields: []const EnumField = &[_]EnumField{};
-        var event_enum_fields: []const EnumField = &[_]EnumField{};
+        var state_enum_fields: []const []const u8 = &[_][]const u8{};
+        var event_enum_fields: []const []const u8 = &[_][]const u8{};
 
         var line_no: usize = 1;
         var lines = std.mem.splitAny(u8, input, "\n");
@@ -579,7 +579,7 @@ pub fn FsmFromText(comptime input: []const u8) type {
 
                     if (to == .startstate or to == .endstates or to == .source or to == .target) {
                         for (state_enum_fields) |field| {
-                            if (std.mem.eql(u8, field.name, current_identifier)) {
+                            if (std.mem.eql(u8, field, current_identifier)) {
                                 continue :part_loop;
                             }
                         }
@@ -588,21 +588,15 @@ pub fn FsmFromText(comptime input: []const u8) type {
                             start_state_index = state_enum_fields.len;
                         }
 
-                        state_enum_fields = state_enum_fields ++ &[_]EnumField{.{
-                            .name = current_identifier ++ "",
-                            .value = state_enum_fields.len,
-                        }};
+                        state_enum_fields = state_enum_fields ++ .{current_identifier ++ ""};
                     } else if (to == .event) {
                         for (event_enum_fields) |field| {
-                            if (std.mem.eql(u8, field.name, current_identifier)) {
+                            if (std.mem.eql(u8, field, current_identifier)) {
                                 continue :part_loop;
                             }
                         }
 
-                        event_enum_fields = event_enum_fields ++ &[_]EnumField{.{
-                            .name = current_identifier ++ "",
-                            .value = event_enum_fields.len,
-                        }};
+                        event_enum_fields = event_enum_fields ++ .{current_identifier ++ ""};
                     }
                 }
             }
@@ -611,19 +605,37 @@ pub fn FsmFromText(comptime input: []const u8) type {
         }
         _ = fsm.do(.newline) catch unreachable;
 
-        const StateEnum = @Type(.{ .@"enum" = .{
-            .fields = state_enum_fields,
-            .tag_type = std.math.IntFittingRange(0, state_enum_fields.len),
-            .decls = &[_]std.builtin.Type.Declaration{},
-            .is_exhaustive = false,
-        } });
+        const state_tag_type = std.math.IntFittingRange(0, state_enum_fields.len);
+        const state_values = init: {
+            var values: [state_enum_fields.len]state_tag_type = undefined;
+            for (values, 0..) |_, i| {
+                values[i] = i;
+            }
+            break :init values;
+        };
 
-        const EventEnum = if (event_enum_fields.len > 0) @Type(.{ .@"enum" = .{
-            .fields = event_enum_fields,
-            .tag_type = std.math.IntFittingRange(0, event_enum_fields.len),
-            .decls = &[_]std.builtin.Type.Declaration{},
-            .is_exhaustive = false,
-        } }) else null;
+        const StateEnum = @Enum(
+            state_tag_type,
+            .nonexhaustive,
+            state_enum_fields,
+            &state_values,
+        );
+
+        const event_tag_type = std.math.IntFittingRange(0, event_enum_fields.len);
+        const event_values = init: {
+            var values: [event_enum_fields.len]event_tag_type = undefined;
+            for (values, 0..) |_, i| {
+                values[i] = i;
+            }
+            break :init values;
+        };
+
+        const EventEnum = if (event_enum_fields.len > 0) @Enum(
+            event_tag_type,
+            .nonexhaustive,
+            event_enum_fields,
+            &event_values,
+        ) else null;
 
         return StateMachine(StateEnum, EventEnum, @as(StateEnum, @enumFromInt(start_state_index)));
     }
@@ -664,22 +676,23 @@ pub const Interface = struct {
 /// If `prefix` is an empty string, use @"0", @"1", etc to refer to the enum field.
 pub fn GenerateConsecutiveEnum(comptime prefix: []const u8, comptime element_count: usize) type {
     @setEvalBranchQuota(100_000);
-    var fields: []const EnumField = &[_]EnumField{};
+    const key_type = std.math.IntFittingRange(0, element_count);
+    var field_names: [element_count][]const u8 = undefined;
+    var field_values: [element_count]key_type = undefined;
 
     for (0..element_count) |i| {
         var tmp_buf: [128]u8 = undefined;
         const field_name = try std.fmt.bufPrint(&tmp_buf, "{s}{d}", .{ prefix, i });
-        fields = fields ++ &[_]EnumField{.{
-            .name = field_name ++ "",
-            .value = i,
-        }};
+        field_names[i] = field_name;
+        field_values[i] = i;
     }
-    return @Type(.{ .@"enum" = .{
-        .fields = fields,
-        .tag_type = std.math.IntFittingRange(0, element_count),
-        .decls = &[_]std.builtin.Type.Declaration{},
-        .is_exhaustive = false,
-    } });
+
+    return @Enum(
+        key_type,
+        .nonexhaustive,
+        &field_names,
+        &field_values,
+    );
 }
 
 const expect = std.testing.expect;

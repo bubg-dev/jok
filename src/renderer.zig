@@ -92,7 +92,7 @@ pub const Renderer = struct {
     pub fn getInfo(self: Renderer) !Info {
         const props = sdl.SDL_GetRendererProperties(self.ptr);
         return .{
-            .name = std.mem.sliceTo(sdl.SDL_GetRendererName(self.ptr), 0),
+            .name = std.mem.span(sdl.SDL_GetRendererName(self.ptr)),
             .vsync = @intCast(sdl.SDL_GetNumberProperty(props, sdl.SDL_PROP_RENDERER_VSYNC_NUMBER, 0)),
             .max_texture_size = @intCast(sdl.SDL_GetNumberProperty(props, sdl.SDL_PROP_RENDERER_MAX_TEXTURE_SIZE_NUMBER, 0)),
         };

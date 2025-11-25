@@ -3,39 +3,15 @@ const builtin = std.builtin;
 
 /// Signal Type
 pub fn Signal(comptime types: []const type) type {
-    var params: [types.len + 1]builtin.Type.Fn.Param = undefined;
-    params[0] = .{
-        .is_generic = false,
-        .is_noalias = false,
-        .type = ?*anyopaque,
+    const ctx_types = .{?*anyopaque} ++ types;
+    const ctx_param_attrs = [_]builtin.Type.Fn.Param.Attributes{.{ .@"noalias" = false }} ** ctx_types.len;
+    const fn_attrs = builtin.Type.Fn.Attributes{
+        .@"callconv" = .auto,
+        .varargs = false,
     };
-    for (params[1..], 0..) |*p, i| {
-        p.* = .{
-            .is_generic = false,
-            .is_noalias = false,
-            .type = types[i],
-        };
-    }
-    const funcType = builtin.Type{
-        .@"fn" = .{
-            .calling_convention = .auto,
-            .is_generic = false,
-            .is_var_args = false,
-            .return_type = void,
-            .params = params[1..],
-        },
-    };
-    const funcWithContextType = builtin.Type{
-        .@"fn" = .{
-            .calling_convention = .auto,
-            .is_generic = false,
-            .is_var_args = false,
-            .return_type = void,
-            .params = &params,
-        },
-    };
-    const _FuncType = @Type(funcType);
-    const _FuncWithContextType = @Type(funcWithContextType);
+
+    const _FuncType = @Fn(ctx_types[1..], ctx_param_attrs[1..], void, fn_attrs);
+    const _FuncWithContextType = @Fn(ctx_types, &ctx_param_attrs, void, fn_attrs);
 
     return struct {
         const SignalSystem = @This();
